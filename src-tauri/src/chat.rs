@@ -1,3 +1,4 @@
+use std::io::{BufRead, BufReader};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,7 +22,7 @@ pub struct ChatMessage {
     pub content: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chat_stream(
     app: AppHandle,
     messages: Vec<ChatMessage>,
@@ -75,14 +76,14 @@ pub fn chat_stream(
         model: "ragit-model".into(),
     });
 
-    let body = resp.text().map_err(|e| {
-        let msg = format!("failed to read stream: {e}");
-        let _ = on_event.send(ChatEvent::Error { message: msg.clone() });
-        msg
-    })?;
-
+    // Read the SSE body line by line so tokens reach the UI as they are generated.
     let mut tokens = 0usize;
-    for line in body.lines() {
+    for line in BufReader::new(resp).lines() {
+        let line = line.map_err(|e| {
+            let msg = format!("failed to read stream: {e}");
+            let _ = on_event.send(ChatEvent::Error { message: msg.clone() });
+            msg
+        })?;
         let line = line.trim();
         if !line.starts_with("data:") {
             continue;

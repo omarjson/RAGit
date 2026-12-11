@@ -78,8 +78,30 @@ fn load_or_create_secret() -> String {
         }
     }
     let secret = uuid::Uuid::new_v4().to_string();
-    let _ = std::fs::write(&path, &secret);
+    // The signing key is a credential: keep it readable by this user only.
+    write_secret(&path, &secret);
     secret
+}
+
+#[cfg(unix)]
+fn write_secret(path: &std::path::Path, secret: &str) {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)
+    {
+        let _ = f.write_all(secret.as_bytes());
+    }
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn write_secret(path: &std::path::Path, secret: &str) {
+    let _ = std::fs::write(path, secret);
 }
 
 fn hash_password(pw: &str) -> Result<String, String> {
@@ -157,7 +179,7 @@ async fn register(
         }
         Role::from_str(&req.role.unwrap_or_else(|| "viewer".into()))
     };
-    if req.username.trim().is_empty() || req.password.len() < 4 {
+    if req.username.trim().is_empty() || req.password.len() < 8 {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "invalid input"}))).into_response();
     }
     let pw_hash = match hash_password(&req.password) {

@@ -27,7 +27,7 @@ struct ExportLibrary {
     files: Vec<ExportFile>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_library(path: String, library_id: Option<String>) -> Result<String, String> {
     let lib = library_id.unwrap_or_else(|| "default".to_string());
     let store = &crate::APP_STATE.get()
@@ -67,7 +67,7 @@ pub fn export_library(path: String, library_id: Option<String>) -> Result<String
     Ok(format!("Exported library '{lib}' to {path}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_library(path: String, library_id: Option<String>) -> Result<String, String> {
     let lib = library_id.unwrap_or_else(|| "default".to_string());
     let store = &crate::APP_STATE.get()
@@ -76,39 +76,42 @@ pub fn import_library(path: String, library_id: Option<String>) -> Result<String
     store.add_library(&lib, &lib).map_err(|e| e.to_string())?;
     let text = std::fs::read_to_string(Path::new(&path)).map_err(|e| e.to_string())?;
     let export: ExportLibrary = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    let mut file_count = 0;
-    let mut chunk_count = 0;
-    let reembed = crate::engine::embed_port().is_some()
-        || crate::engine::with_port(|_| Ok(true)).is_ok();
+    let embed_port = crate::engine::embed_port();
+    let mut file_count = 0usize;
+    let mut chunk_count = 0usize;
     for f in export.files {
         let file_id = store
             .upsert_file(&lib, &f.path, &f.file_name, &f.content_hash)
             .map_err(|e| e.to_string())?;
-        store
-            .update_file_status(file_id, "done", None, Some(f.level), Some(f.chunks.len() as i64))
-            .map_err(|e| e.to_string())?;
-        for c in f.chunks {
-            let emb = if reembed {
-                match crate::engine::with_port(|p| crate::rag::embed::embed(p, &c.content)) {
-                    Ok(v) => Some(v),
-                    Err(e) => {
-                        eprintln!("import re-embed failed for chunk {}: {e}", c.chunk_index);
-                        None
-                    }
+        // Keep the exported chunk order; chunk_index is the persisted order.
+        let mut ordered = f.chunks;
+        ordered.sort_by_key(|c| c.chunk_index);
+        let texts: Vec<String> = ordered.into_iter().map(|c| c.content).collect();
+        let refs: Vec<&str> = texts.iter().map(|t| t.as_str()).collect();
+        // Rebuild the vectors with the running embed model so imported chunks are
+        // searchable through the vector index, not only stored as text.
+        let embeddings: Vec<Option<Vec<f32>>> = match embed_port {
+            Some(port) if !refs.is_empty() => match crate::rag::embed::embed_batch(port, &refs) {
+                Ok(vecs) => vecs.into_iter().map(Some).collect(),
+                Err(e) => {
+                    eprintln!("import embed failed for {}: {e}", f.file_name);
+                    vec![None; texts.len()]
                 }
-            } else {
-                None
-            };
-            let blob = emb.as_deref().map(crate::rag::store::float_vec_to_blob);
-            store
-                .add_chunk_enriched(&lib, file_id, &c.file_name, c.chunk_index, c.level, &c.content, blob)
-                .map_err(|e| e.to_string())?;
-            chunk_count += 1;
-        }
+            },
+            _ => vec![None; texts.len()],
+        };
+        let level = f.level.clamp(1, 5) as u8;
+        chunk_count += crate::rag::indexer::persist_chunks(
+            store, &lib, file_id, &f.file_name, 4, level, &texts, &embeddings,
+        )?;
         file_count += 1;
     }
     Ok(format!(
         "Imported {file_count} files, {chunk_count} chunks into '{lib}'{}",
-        if reembed { " (re-embedded)" } else { " (no embeddings — re-index to enable search)" }
+        if embed_port.is_some() {
+            " (embedded)"
+        } else {
+            " (no embed model running: stored without vectors)"
+        }
     ))
 }

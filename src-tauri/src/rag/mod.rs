@@ -7,58 +7,10 @@ pub mod vision;
 pub mod store;
 pub mod vector_db;
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-
 use zvec_rust::{Doc, Fts, MultiQuery, SearchQuery, SubQuery};
 
 use crate::engine;
 use store::Store;
-
-/// Index a file or directory into a library.
-/// Returns (files_indexed, chunks_indexed).
-pub fn index_path(store: &Store, library_id: &str, path: &str) -> Result<(usize, usize), String> {
-    store.add_library(library_id, library_id).map_err(|e| e.to_string())?;
-    let root = std::path::Path::new(path);
-    let files = parse::collect_files(root);
-    let mut files_n = 0usize;
-    let mut chunks_n = 0usize;
-    for f in files {
-        let text = match parse::parse_file(&f) {
-            Some(t) if !t.trim().is_empty() => t,
-            _ => continue,
-        };
-        let mut hasher = DefaultHasher::new();
-        text.hash(&mut hasher);
-        let hash = format!("{:x}", hasher.finish());
-        let file_name = f
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("unknown")
-            .to_string();
-        let file_id = store
-            .add_file(library_id, &f.to_string_lossy(), &file_name, &hash)
-            .map_err(|e| e.to_string())?;
-        files_n += 1;
-
-        let chunks = parse::chunk_text(&text, 1000, 100);
-        for (i, c) in chunks.iter().enumerate() {
-            match engine::with_port(|port| embed::embed(port, c)) {
-                Ok(emb) => {
-                    store
-                        .add_chunk(library_id, file_id, &file_name, i as i64, c, &emb)
-                        .map_err(|e| e.to_string())?;
-                    chunks_n += 1;
-                }
-                Err(e) => {
-                    // Embedding failed for this chunk; skip but report.
-                    eprintln!("embed error (chunk {i}): {e}");
-                }
-            }
-        }
-    }
-    Ok((files_n, chunks_n))
-}
 
 /// Retrieve top-k chunks for a query and format as context string.
 pub fn retrieve_context(
@@ -87,7 +39,9 @@ fn retrieve_context_impl(
     k: usize,
     rerank: bool,
 ) -> Result<String, String> {
-    let emb = engine::with_port(|port| embed::embed(port, query))?;
+    // Queries must use the same embedding model that indexed the chunks.
+    let port = engine::embed_port().ok_or("no embedding model running: launch one in Model Hub")?;
+    let emb = embed::embed(port, query)?;
     let state = crate::APP_STATE.get().ok_or("app not initialized")?;
     let coll = state.zvec.collection_for(library_id)?;
 
@@ -176,7 +130,7 @@ pub fn migrate_library(library_id: Option<String>) -> Result<usize, String> {
     Ok(rows.len())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rag_chat(
     _app: tauri::AppHandle,
     message: String,
@@ -195,6 +149,10 @@ pub fn rag_chat(
         retrieve_context(&state.store, &lib, &message, 5)?
     };
     let mut messages = history.unwrap_or_default();
+    // Keep the prompt inside the model's window: only the latest turns matter.
+    while messages.len() > 8 {
+        messages.remove(0);
+    }
     if !context.is_empty() {
         messages.insert(
             0,

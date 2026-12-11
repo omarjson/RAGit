@@ -1,22 +1,26 @@
 ﻿use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::hardware::HardwareInfo;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct QuantFile {
+    pub file: String,
+    pub size_gb: f64,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ModelEntry {
     pub id: String,
     pub name: String,
     pub repo: String,
-    #[serde(rename = "default_file")]
-    pub default_file: String,
     #[serde(default)]
     pub modalities: Vec<String>,
     #[serde(default)]
     pub context: usize,
     #[serde(default)]
     pub embed: bool,
-    pub quants: HashMap<String, f64>,
+    pub quants: BTreeMap<String, QuantFile>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -40,6 +44,7 @@ pub enum Fitness {
 pub struct ModelVariant {
     pub quant: String,
     pub size_gb: f64,
+    pub file: String,
     pub fitness: Fitness,
 }
 
@@ -83,30 +88,39 @@ fn classify(size_bytes: u64, hw: &HardwareInfo) -> Fitness {
 
 pub fn load_catalog() -> Vec<CatalogModel> {
     let yaml = include_str!("../../catalog/models.yaml");
-    let catalog: Catalog =
-        serde_yaml::from_str(yaml).unwrap_or(Catalog { models: vec![] });
+    let catalog: Catalog = serde_yaml::from_str(yaml).unwrap_or_else(|e| {
+        eprintln!("model catalog is invalid: {e}");
+        Catalog { models: vec![] }
+    });
     let hw = crate::hardware::probe_cached();
     catalog
         .models
         .into_iter()
         .map(|m| {
-            let variants = m
+            let variants: Vec<ModelVariant> = m
                 .quants
                 .iter()
-                .map(|(quant, gb)| {
-                    let size_bytes = (gb * 1024.0 * 1024.0 * 1024.0) as u64;
+                .map(|(quant, q)| {
+                    let size_bytes = (q.size_gb * 1024.0 * 1024.0 * 1024.0) as u64;
                     ModelVariant {
                         quant: quant.clone(),
-                        size_gb: *gb,
+                        size_gb: q.size_gb,
+                        file: q.file.clone(),
                         fitness: classify(size_bytes, hw),
                     }
                 })
                 .collect();
+            let default_file = m
+                .quants
+                .get("Q4_K_M")
+                .or_else(|| m.quants.values().next())
+                .map(|q| q.file.clone())
+                .unwrap_or_default();
             CatalogModel {
                 id: m.id,
                 name: m.name,
                 repo: m.repo,
-                default_file: m.default_file,
+                default_file,
                 modalities: m.modalities,
                 context: m.context,
                 embed: m.embed,
@@ -132,7 +146,6 @@ struct HfModel {
 pub struct SearchHit {
     pub id: String,
     pub repo: String,
-    pub default_file: String,
     pub modalities: Vec<String>,
     pub context: usize,
     pub embed: bool,
@@ -174,7 +187,6 @@ pub fn search_hf(query: String) -> Vec<SearchHit> {
             SearchHit {
                 id: repo.clone(),
                 repo,
-                default_file: guess_default_file(&m),
                 modalities,
                 context: 8192,
                 embed,
@@ -186,8 +198,67 @@ pub fn search_hf(query: String) -> Vec<SearchHit> {
         .collect()
 }
 
-fn urlencode(s: &str) -> String {
-    let mut out = String::new();
+#[derive(Debug, Deserialize)]
+struct HfTreeNode {
+    path: String,
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+/// Resolve which GGUF file to download for a repo by listing its files.
+///
+/// The catalog names its files exactly; for arbitrary search results we ask
+/// Hugging Face instead of guessing a name (which 404s). The largest
+/// single-file GGUF wins, preferring Q4_K_M when several quants ship. Split
+/// releases (`…-00001-of-00002.gguf`) and mmproj projectors are skipped.
+#[tauri::command(async)]
+pub fn resolve_model_file(repo: String) -> Result<String, String> {
+    let url = format!("https://huggingface.co/api/models/{repo}/tree/main");
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client.get(&url).send().map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Hugging Face {} for {repo}", resp.status()));
+    }
+    let files: Vec<HfTreeNode> = resp.json().map_err(|e| e.to_string())?;
+
+    let mut best: Option<(u64, String)> = None;
+    let mut shard: Option<String> = None;
+    for f in files {
+        let name = f.path;
+        let lower = name.to_lowercase();
+        if !lower.ends_with(".gguf") || lower.contains("mmproj") {
+            continue;
+        }
+        if lower.contains("-of-") {
+            shard.get_or_insert(name);
+            continue;
+        }
+        let size = f.size.unwrap_or(0);
+        // A Q4_K_M quant is the catalog's default; rank it above the rest.
+        let rank = if lower.contains("q4_k_m") {
+            size.saturating_add(1u64 << 40)
+        } else {
+            size
+        };
+        if best.as_ref().map_or(true, |(b, _)| rank > *b) {
+            best = Some((rank, name));
+        }
+    }
+    match best {
+        Some((_, name)) => Ok(name),
+        None => Err(match shard {
+            Some(s) => format!(
+                "{repo} only ships split GGUF files (e.g. {s}); a single-file download is not supported"
+            ),
+            None => format!("{repo} has no GGUF file"),
+        }),
+    }
+}
+
+fn urlencode(s: &str) -> String {    let mut out = String::new();
     for b in s.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -212,12 +283,6 @@ fn infer_modalities(m: &HfModel) -> Vec<String> {
     mods
 }
 
-fn guess_default_file(m: &HfModel) -> String {
-    // Common GGUF naming: <Model>-Q4_K_M.gguf. We can't list files without
-    // another request, so use a sensible default the user can edit.
-    format!("{}-Q4_K_M.gguf", m.id.split('/').last().unwrap_or(&m.id))
-}
-
 fn estimate_size_gb(m: &HfModel) -> f64 {
     // Heuristic: smaller models are more common; rank by downloads if present.
     // Without file listing we can't know exactly, so default to a mid size.
@@ -225,4 +290,58 @@ fn estimate_size_gb(m: &HfModel) -> f64 {
         return 0.5;
     }
     4.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shipped catalog must parse and name files that a single-file download
+    /// can actually fetch. Split GGUF repos (…-00001-of-00002.gguf) are not
+    /// downloadable by the single-name downloader and must not be listed.
+    #[test]
+    fn catalog_parses_and_names_single_gguf_files() {
+        let yaml = include_str!("../../catalog/models.yaml");
+        let catalog: Catalog = serde_yaml::from_str(yaml).expect("catalog parses");
+        assert!(!catalog.models.is_empty());
+
+        let mut ids = std::collections::HashSet::new();
+        for m in &catalog.models {
+            assert!(ids.insert(m.id.clone()), "duplicate model id {}", m.id);
+            assert!(!m.repo.is_empty(), "{} has no repo", m.id);
+            assert!(!m.quants.is_empty(), "{} has no quants", m.id);
+            for (quant, q) in &m.quants {
+                assert!(q.file.ends_with(".gguf"), "{}/{} is not a .gguf", m.id, quant);
+                assert!(!q.file.contains('/'), "{}/{} has a path separator", m.id, quant);
+                assert!(!q.file.contains("-of-"), "{}/{} is a split GGUF shard", m.id, quant);
+                assert!(q.size_gb > 0.0, "{}/{} has no size", m.id, quant);
+            }
+            if m.embed {
+                assert!(
+                    m.quants.len() >= 1,
+                    "embedding model {} needs at least one quant",
+                    m.id
+                );
+            }
+        }
+    }
+
+    /// Fitness must never claim a model fits when it is far larger than RAM.
+    #[test]
+    fn oversized_models_are_too_big() {
+        let hw = HardwareInfo {
+            os: "test".into(),
+            arch: "test".into(),
+            cpu_cores: 4,
+            cpu_brand: "test".into(),
+            total_ram_bytes: 8 * 1024 * 1024 * 1024,
+            gpu_backend: "unknown".into(),
+            gpu_name: None,
+            vram_bytes: None,
+        };
+        let too_big = classify(32 * 1024 * 1024 * 1024, &hw);
+        assert!(matches!(too_big, Fitness::TooBig));
+        let fits = classify(512 * 1024 * 1024, &hw);
+        assert!(matches!(fits, Fitness::Fits));
+    }
 }

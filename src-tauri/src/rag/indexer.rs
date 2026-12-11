@@ -32,15 +32,20 @@ struct JobControl {
 
 pub struct IndexerState {
     jobs: Mutex<HashMap<String, Arc<JobControl>>>,
+    /// One stop flag per library with an auto-reindex loop running.
+    schedulers: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
 impl IndexerState {
     pub fn new() -> IndexerState {
-        IndexerState { jobs: Mutex::new(HashMap::new()) }
+        IndexerState {
+            jobs: Mutex::new(HashMap::new()),
+            schedulers: Mutex::new(HashMap::new()),
+        }
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn index_library(
     app: AppHandle,
     path: String,
@@ -60,22 +65,28 @@ pub fn index_library(
         paused: AtomicBool::new(false),
         canceled: AtomicBool::new(false),
     });
-    state.indexer.jobs.lock().map_err(|e| e.to_string())?.insert(lib.clone(), ctrl.clone());
 
     let mut files: Vec<_> = parse::collect_files(std::path::Path::new(&path));
     files.sort_by(|a, b| a.to_string_lossy().as_ref().cmp(b.to_string_lossy().as_ref()));
 
-    // If resuming, skip files up to and including the cursor.
+    // If resuming, skip the files already indexed (up to and including the cursor).
     if let Some(ref c) = cursor {
-        if let Some(pos) = files.iter().position(|f| f.to_string_lossy().as_ref() >= c.as_str()) {
-            files.drain(..pos);
-        }
+        files.retain(|f| f.to_string_lossy().as_ref() > c.as_str());
     }
 
     let total = files.len();
     let files_clone = files.clone();
     let lib_c = lib.clone();
     let ctrl_c = ctrl.clone();
+
+    {
+        // Two jobs on one library would leave one of them without a control handle.
+        let mut jobs = state.indexer.jobs.lock().map_err(|e| e.to_string())?;
+        if jobs.contains_key(&lib) {
+            return Err(format!("a job for '{lib}' is already running"));
+        }
+        jobs.insert(lib.clone(), ctrl.clone());
+    }
 
     std::thread::spawn(move || {
         let state = crate::APP_STATE.get().expect("app state");
@@ -199,7 +210,8 @@ fn chunk_and_summarize(text: &str, target: u8) -> (Vec<String>, u8) {
     }
 
     if target >= 3 {
-        if let Some(port) = engine::embed_port().or_else(|| engine::with_port(|p| Ok(p)).ok()) {
+        // Summaries are completions, so they go to the chat server, not the embed server.
+        if let Ok(port) = engine::with_port(|p| Ok(p)) {
             let summaries: Vec<String> = chunks.iter()
                 .map(|c| summarize_chunk(port, c).unwrap_or_else(|| c.clone()))
                 .collect();
@@ -234,7 +246,7 @@ fn embed_chunks(chunks: &[String]) -> Vec<Option<Vec<f32>>> {
     }
 }
 
-fn persist_chunks(
+pub fn persist_chunks(
     store: &store::Store,
     library_id: &str,
     file_id: i64,
@@ -275,7 +287,8 @@ fn persist_chunks(
         let state = crate::APP_STATE.get().expect("app state");
         let coll = state.zvec.collection_for(library_id)?;
         let refs: Vec<&Doc> = zvec_docs.iter().collect();
-        coll.insert(&refs).map_err(|e| e.to_string())?;
+        // Upsert: re-indexing a file reuses its primary keys instead of colliding with them.
+        coll.upsert(&refs).map_err(|e| e.to_string())?;
         coll.flush().map_err(|e| e.to_string())?;
         coll.optimize().map_err(|e| e.to_string())?;
     }
@@ -389,26 +402,50 @@ pub fn set_scheduler(
     let interval = interval_secs.unwrap_or(60).max(10);
     let state = crate::APP_STATE.get()
         .ok_or("app not initialized")?;
-    let store = state.store.clone();
-    let lib_c = lib.clone();
 
+    // Stop whatever runs for this library. The loop checks its flag and exits.
+    if let Ok(mut map) = state.indexer.schedulers.lock() {
+        if let Some(flag) = map.remove(&lib) {
+            flag.store(true, Ordering::SeqCst);
+        }
+    }
     if !enabled {
         return Ok(format!("Scheduler disabled for '{lib}'"));
     }
 
+    let flag = Arc::new(AtomicBool::new(false));
+    {
+        let mut map = state.indexer.schedulers.lock().map_err(|e| e.to_string())?;
+        if map.contains_key(&lib) {
+            return Ok(format!("Scheduler already enabled for '{lib}'"));
+        }
+        map.insert(lib.clone(), flag.clone());
+    }
+
+    let lib_c = lib.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(interval));
-        let files = match store.get_files(&lib_c) {
+        if flag.load(Ordering::SeqCst) {
+            break;
+        }
+        let Some(state) = crate::APP_STATE.get() else { break };
+        let files = match state.store.get_files(&lib_c) {
             Ok(f) => f,
             Err(_) => continue,
         };
         let pending: Vec<_> = files.into_iter()
             .filter(|f| f.status == "pending" || f.status == "error")
             .collect();
-        if pending.is_empty() { continue; }
         for f in pending {
+            // Skip files a manual job already picked up.
+            let busy = state.indexer.jobs.lock()
+                .map(|jobs| jobs.contains_key(&lib_c))
+                .unwrap_or(true);
+            if busy || flag.load(Ordering::SeqCst) {
+                break;
+            }
             let path = std::path::Path::new(&f.path);
-            let _ = index_one_file(&store, &lib_c, path, 4);
+            let _ = index_one_file(&state.store, &lib_c, path, 4);
         }
     });
     Ok(format!(

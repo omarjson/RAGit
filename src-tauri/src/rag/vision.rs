@@ -60,32 +60,45 @@ pub fn transcribe_media(path: &Path) -> Result<String, String> {
 }
 
 /// Extract frames from a video using ffmpeg (if installed) and describe them.
+/// Frames go into a private directory: reading the shared temp dir would
+/// describe unrelated files.
 pub fn describe_video_frames(path: &Path) -> Result<String, String> {
-    let tmp = std::env::temp_dir().join(format!("ragit_frames_{}.png", uuid::Uuid::new_v4()));
-    let frame_pattern = tmp.to_string_lossy().to_string();
+    let dir = std::env::temp_dir().join(format!("ragit_frames_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).map_err(|e| format!("temp dir: {e}"))?;
+    let pattern = dir.join("frame_%04d.png");
     let status = std::process::Command::new("ffmpeg")
+        .arg("-y")
         .arg("-i")
         .arg(path)
         .arg("-vf")
         .arg("fps=1/5")
-        .arg(&frame_pattern)
+        .arg(&pattern)
         .status()
         .map_err(|e| format!("ffmpeg not found or failed: {e}"))?;
     if !status.success() {
+        let _ = std::fs::remove_dir_all(&dir);
         return Err("ffmpeg frame extraction failed".into());
     }
-    let parent = tmp.parent().ok_or("invalid temp path")?;
+    let mut frames: Vec<std::path::PathBuf> = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("png"))
+            .collect(),
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(format!("temp frames: {e}"));
+        }
+    };
+    frames.sort();
     let mut descriptions = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(parent) {
-        for e in entries.flatten() {
-            let p = e.path();
-            match describe_image(&p) {
-                Ok(d) => descriptions.push(d),
-                Err(e) => eprintln!("frame describe failed: {e}"),
-            }
+    for frame in &frames {
+        match describe_image(frame) {
+            Ok(d) => descriptions.push(d),
+            Err(e) => eprintln!("frame describe failed: {e}"),
         }
     }
-    let _ = std::fs::remove_dir_all(parent);
+    let _ = std::fs::remove_dir_all(&dir);
     if descriptions.is_empty() {
         Err("no frames could be described".into())
     } else {

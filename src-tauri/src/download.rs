@@ -26,7 +26,7 @@ fn models_dir() -> PathBuf {
 /// Resolve and download a GGUF file from Hugging Face.
 /// `repo` e.g. "Qwen/Qwen2.5-7B-Instruct-GGUF"
 /// `filename` e.g. "Qwen2.5-7B-Instruct-Q4_K_M.gguf"
-#[tauri::command]
+#[tauri::command(async)]
 pub fn download_model(
     app: AppHandle,
     repo: String,

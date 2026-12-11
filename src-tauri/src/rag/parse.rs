@@ -2,25 +2,28 @@ use std::path::Path;
 
 use walkdir::WalkDir;
 
-/// Split text into ~chunk_size character chunks with slight overlap.
+/// Split text into ~chunk_size chunks with overlap, counted in characters so
+/// multi-byte text never splits a character (which would panic on a byte slice).
 pub fn chunk_text(text: &str, chunk_size: usize, overlap: usize) -> Vec<String> {
     let text = text.trim();
-    if text.is_empty() {
+    if text.is_empty() || chunk_size == 0 {
         return vec![];
     }
-    if text.len() <= chunk_size {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= chunk_size {
         return vec![text.to_string()];
     }
+    // An overlap of chunk_size or more would never advance the window.
+    let step = chunk_size.saturating_sub(overlap).max(1);
     let mut chunks = Vec::new();
     let mut start = 0;
-    while start < text.len() {
-        let end = (start + chunk_size).min(text.len());
-        let piece = &text[start..end];
-        chunks.push(piece.to_string());
-        if end == text.len() {
+    while start < chars.len() {
+        let end = (start + chunk_size).min(chars.len());
+        chunks.push(chars[start..end].iter().collect());
+        if end == chars.len() {
             break;
         }
-        start += chunk_size - overlap;
+        start += step;
     }
     chunks
 }
@@ -216,4 +219,58 @@ pub fn extract_entities(text: &str) -> Vec<String> {
     }
     out.truncate(20);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_text_is_one_chunk() {
+        assert_eq!(chunk_text("hello", 1000, 100), vec!["hello".to_string()]);
+        assert!(chunk_text("   ", 1000, 100).is_empty());
+    }
+
+    #[test]
+    fn chunks_respect_size_and_overlap() {
+        let text = "abcdefghij".repeat(30); // 300 characters
+        let chunks = chunk_text(&text, 100, 20);
+        assert!(chunks.len() > 1);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 100));
+        assert_eq!(&chunks[0][80..100], &chunks[1][0..20]);
+    }
+
+    /// Multi-byte text used to panic on a non-char-boundary byte slice.
+    #[test]
+    fn multibyte_text_does_not_panic() {
+        let text = "日本語のテキストです。".repeat(50);
+        let chunks = chunk_text(&text, 40, 10);
+        assert!(chunks.len() > 1);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 40));
+        assert!(chunks.iter().all(|c| !c.is_empty()));
+    }
+
+    /// An overlap at least as large as the window used to loop forever.
+    #[test]
+    fn oversized_overlap_terminates() {
+        let chunks = chunk_text(&"abc".repeat(50), 10, 10);
+        assert!(!chunks.is_empty());
+        assert!(chunks.len() <= 50);
+    }
+
+    #[test]
+    fn structure_chunks_keep_their_section() {
+        let text = "# Intro\nfirst paragraph\n# Usage\nsecond paragraph\n";
+        let chunks = chunk_by_structure(text);
+        assert!(chunks.iter().any(|c| c.contains("[section: Usage]")));
+        assert!(chunks.iter().any(|c| c.contains("second paragraph")));
+    }
+
+    #[test]
+    fn entities_are_deduplicated_and_limited() {
+        let entities = extract_entities("RAGit uses SQLite and RAGit again with NVIDIA and SQLite");
+        assert!(entities.iter().any(|e| e == "RAGit"));
+        assert_eq!(entities.iter().filter(|e| *e == "RAGit").count(), 1);
+        assert!(entities.len() <= 20);
+    }
 }

@@ -1,22 +1,18 @@
 fn main() {
     tauri_build::build();
 
-    // Copy the zvec shared library next to the exe so it resolves at runtime.
+    // Copy the zvec shared library next to the binary so it resolves at runtime.
     // zvec-rust-sys with `bundled` downloads a prebuilt library to:
-    //   target/<profile>/build/zvec-rust-sys-<hash>/out/zvec-prebuilt/
+    //   <target>/<profile>/build/zvec-rust-sys-<hash>/out/zvec-prebuilt/
     //
     // On Windows: zvec_c_api.dll
     // On Linux:   libzvec_c_api.so
     // On macOS:   libzvec_c_api.dylib
-    let profile = std::env::var("PROFILE").unwrap_or_else(|_| "debug".to_string());
-    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-
-    // CARGO_MANIFEST_DIR is src-tauri/. The target dir is src-tauri/../target/<profile>.
-    let target_dir = std::path::Path::new(&manifest)
-        .parent()
-        .map(|p| p.join("target").join(&profile))
-        .expect("target dir");
-
+    //
+    // The profile directory is derived from OUT_DIR, which cargo always sets, so the
+    // copy lands next to the executable whatever the target/workspace layout is.
+    // (CARGO_MANIFEST_DIR/../target is wrong for this package: it builds into
+    // src-tauri/target.)
     let lib_name = if cfg!(windows) {
         "zvec_c_api.dll"
     } else if cfg!(target_os = "linux") {
@@ -27,27 +23,37 @@ fn main() {
         return;
     };
 
-    let dest = target_dir.join(lib_name);
+    let out_dir = match std::env::var("OUT_DIR") {
+        Ok(dir) => dir,
+        Err(_) => return,
+    };
+    // OUT_DIR = <target>/<profile>/build/<pkg>-<hash>/out
+    let profile_dir = match std::path::Path::new(&out_dir).ancestors().nth(3) {
+        Some(dir) => dir.to_path_buf(),
+        None => return,
+    };
+
+    let dest = profile_dir.join(lib_name);
     if dest.exists() {
         return;
     }
 
-    // Search ALL build directories (debug + release) for the zvec-rust-sys prebuilt library.
-    // This handles the case where only one profile has been compiled.
-    let target_parent = target_dir.parent().expect("target parent");
-    if let Ok(entries) = std::fs::read_dir(target_parent) {
-        for profile_entry in entries.flatten() {
-            let build_dir = profile_entry.path().join("build");
-            if let Ok(build_entries) = std::fs::read_dir(&build_dir) {
-                for entry in build_entries.flatten() {
-                    let name = entry.file_name();
-                    let name_str = name.to_string_lossy();
-                    if name_str.contains("zvec-rust-sys") {
-                        let src = entry.path().join("out").join("zvec-prebuilt").join(lib_name);
-                        if src.exists() {
-                            if std::fs::copy(&src, &dest).is_ok() {
-                                println!("cargo:warning=zvec library copied to {}", dest.display());
-                                return;
+    // Search every profile's build directory for the prebuilt library, so a debug
+    // build can reuse a library compiled for release and vice versa.
+    if let Some(target_dir) = profile_dir.parent() {
+        if let Ok(entries) = std::fs::read_dir(target_dir) {
+            for profile_entry in entries.flatten() {
+                let build_dir = profile_entry.path().join("build");
+                if let Ok(build_entries) = std::fs::read_dir(&build_dir) {
+                    for entry in build_entries.flatten() {
+                        let name = entry.file_name();
+                        if name.to_string_lossy().contains("zvec-rust-sys") {
+                            let src = entry.path().join("out").join("zvec-prebuilt").join(lib_name);
+                            if src.exists() {
+                                if std::fs::copy(&src, &dest).is_ok() {
+                                    println!("cargo:warning=zvec library copied to {}", dest.display());
+                                    return;
+                                }
                             }
                         }
                     }

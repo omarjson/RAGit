@@ -18,7 +18,91 @@ pub struct HardwareInfo {
 }
 
 fn detect_gpu_and_vram() -> (String, Option<String>, Option<u64>) {
-    // Real GPU detection via WMI/CIM (works on Windows 10/11).
+    // Vendor tools first: they report the real VRAM, unlike the fallbacks.
+    if let Some(found) = probe_nvidia() {
+        return found;
+    }
+    if cfg!(target_os = "linux") {
+        if let Some(found) = probe_drm_sysfs() {
+            return found;
+        }
+    }
+    if cfg!(target_os = "macos") {
+        if let Some(found) = probe_apple_gpu() {
+            return found;
+        }
+    }
+    if cfg!(target_os = "windows") {
+        return probe_wmi();
+    }
+    ("unknown".to_string(), None, None)
+}
+
+/// NVIDIA driver query, available on Windows, Linux and macOS.
+fn probe_nvidia() -> Option<(String, Option<String>, Option<u64>)> {
+    let out = Command::new("nvidia-smi")
+        .args(["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout.lines().next()?;
+    let (name, mib) = line.split_once(',')?;
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    // memory.total is reported in MiB.
+    let bytes = mib.trim().parse::<u64>().ok().map(|m| m * 1024 * 1024);
+    Some(("CUDA".to_string(), Some(name.to_string()), bytes))
+}
+
+/// AMD GPU on Linux: the amdgpu driver exposes the VRAM total under /sys.
+fn probe_drm_sysfs() -> Option<(String, Option<String>, Option<u64>)> {
+    let entries = std::fs::read_dir("/sys/class/drm").ok()?;
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with("card") {
+            continue;
+        }
+        let device = entry.path().join("device");
+        let Some(vendor) = std::fs::read_to_string(device.join("vendor")).ok() else {
+            continue;
+        };
+        if vendor.trim() != "0x1002" {
+            continue;
+        }
+        let bytes = std::fs::read_to_string(device.join("mem_info_vram_total"))
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok());
+        let brand = std::fs::read_to_string(device.join("product_name"))
+            .ok()
+            .map(|b| b.trim().to_string())
+            .filter(|b| !b.is_empty());
+        return Some(("ROCm".to_string(), brand, bytes));
+    }
+    None
+}
+
+/// Apple GPU: memory is unified, so there is no separate VRAM figure.
+fn probe_apple_gpu() -> Option<(String, Option<String>, Option<u64>)> {
+    let out = Command::new("sysctl")
+        .args(["-n", "machdep.cpu.brand_string"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let brand = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !brand.contains("Apple M") {
+        return None;
+    }
+    Some(("Metal".to_string(), Some(brand), None))
+}
+
+/// Windows fallback: WMI/CIM, used when no vendor tool is installed.
+fn probe_wmi() -> (String, Option<String>, Option<u64>) {
     // Single PowerShell call returns both GPU name and VRAM, avoiding temp-file races.
     let tmp = std::env::temp_dir().join(format!(
         "ragit_hw_probe_{}.ps1",

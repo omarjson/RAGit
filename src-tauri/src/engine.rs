@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use tauri::Manager;
 
 use crate::AppState;
@@ -18,18 +19,102 @@ fn server_bin_name() -> &'static str {
     }
 }
 
-fn platform_zip_url() -> &'static str {
-    match std::env::consts::OS {
-        "linux" => "https://github.com/ggml-org/llama.cpp/releases/download/b10066/llama-b10066-bin-linux-x64.zip",
-        "macos" => {
-            if std::env::consts::ARCH == "aarch64" {
-                "https://github.com/ggml-org/llama.cpp/releases/download/b10066/llama-b10066-bin-osx-arm64.zip"
-            } else {
-                "https://github.com/ggml-org/llama.cpp/releases/download/b10066/llama-b10066-bin-osx-x64.zip"
+/// Pinned llama.cpp release. Bump the tag and the digests below together.
+const LLAMA_TAG: &str = "b10066";
+
+/// Release archive for this platform, named as the llama.cpp release publishes it.
+fn platform_asset() -> Result<&'static str, String> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Ok("win-cpu-x64.zip"),
+        ("windows", "aarch64") => Ok("win-cpu-arm64.zip"),
+        ("linux", "x86_64") => Ok("ubuntu-x64.tar.gz"),
+        ("linux", "aarch64") => Ok("ubuntu-arm64.tar.gz"),
+        ("macos", "aarch64") => Ok("macos-arm64.tar.gz"),
+        ("macos", "x86_64") => Ok("macos-x64.tar.gz"),
+        (os, arch) => Err(format!("no llama.cpp build for {os}/{arch}")),
+    }
+}
+
+/// SHA-256 of each pinned release archive (GitHub release asset digests).
+/// An archive without a digest here is refused rather than run unverified.
+fn expected_sha256(asset: &str) -> Option<&'static str> {
+    match asset {
+        "win-cpu-x64.zip" => Some("c4edaaf7f06652e57dd5cf302e719bbc761117e823b6bb3fa34b89945fb32b5f"),
+        "win-cpu-arm64.zip" => Some("e31261bae601f814ab50fb3b6ce02eb1f85872645b7bbe7fc19e466c1a5212dd"),
+        "ubuntu-x64.tar.gz" => Some("8387ddb55db54ea0b12e38182b73284df6b0d1b847f3d53e6111c2102c5da331"),
+        "ubuntu-arm64.tar.gz" => Some("bb049c4cd03ebcd4fb3c86a8e48152abc717a9a9dfe7d9da35f814d136075b0b"),
+        "macos-arm64.tar.gz" => Some("52db287b6f39dfab93cc0dd1953c13d2108ca12c2817431c79a169ed3da57597"),
+        "macos-x64.tar.gz" => Some("2cd0c72e8ecc42bcb7190eaacaaf60d32037d6ee8bfb63ebcab820c5f4dec73d"),
+        _ => None,
+    }
+}
+
+/// Extract every file of a zip into `dir`, flattened to its file name, so the
+/// server binary and the shared libraries it loads land side by side.
+fn extract_zip(data: &[u8], dir: &std::path::Path) -> Result<(), String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| e.to_string())?;
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
+        if f.is_dir() {
+            continue;
+        }
+        let Some(name) = std::path::Path::new(f.name()).file_name().map(|n| n.to_owned()) else {
+            continue;
+        };
+        let mut out = std::fs::File::create(dir.join(name)).map_err(|e| e.to_string())?;
+        std::io::copy(&mut f, &mut out).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Extract every regular file and symlink of a .tar.gz into `dir`, flattened to
+/// file names. Symlinks matter: the shared libraries are versioned links.
+fn extract_tar_gz(data: &[u8], dir: &std::path::Path) -> Result<(), String> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(data));
+    for entry in archive.entries().map_err(|e| e.to_string())? {
+        let mut entry = entry.map_err(|e| e.to_string())?;
+        let kind = entry.header().entry_type();
+        let path = entry.path().map_err(|e| e.to_string())?.into_owned();
+        let Some(name) = path.file_name().map(|n| n.to_owned()) else {
+            continue;
+        };
+        let dest = dir.join(&name);
+        if kind.is_file() {
+            let mut out = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        } else if kind.is_symlink() {
+            let target = entry
+                .link_name()
+                .map_err(|e| e.to_string())?
+                .and_then(|t| t.file_name().map(|n| n.to_owned()));
+            if let Some(target) = target {
+                make_symlink(&target, &dest).map_err(|e| e.to_string())?;
             }
         }
-        _ => "https://github.com/ggml-org/llama.cpp/releases/download/b10066/llama-b10066-bin-win-cpu-x64.zip",
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn make_symlink(target: &std::ffi::OsStr, dest: &std::path::Path) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(dest);
+    std::os::unix::fs::symlink(target, dest)
+}
+
+#[cfg(not(unix))]
+fn make_symlink(_target: &std::ffi::OsStr, _dest: &std::path::Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn make_executable(path: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &std::path::Path) -> Result<(), String> {
+    Ok(())
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -90,33 +175,38 @@ pub fn ensure_binary() -> Result<(), String> {
     if server_bin().exists() {
         return Ok(());
     }
-    let zip = engine_dir().join("llama.zip");
+    let asset = platform_asset()?;
+    let expected = expected_sha256(asset).ok_or("no pinned checksum for this llama.cpp build")?;
+    let url = format!(
+        "https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_TAG}/llama-{LLAMA_TAG}-bin-{asset}"
+    );
     let client = reqwest::blocking::ClientBuilder::new()
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|e| e.to_string())?;
     let bytes = client
-        .get(platform_zip_url())
+        .get(&url)
         .send()
-        .map_err(|e| e.to_string())?
-        .bytes()
+        .and_then(|r| r.error_for_status())
+        .and_then(|r| r.bytes())
         .map_err(|e| e.to_string())?;
-    std::fs::write(&zip, &bytes).map_err(|e| e.to_string())?;
 
-    let reader = std::io::Cursor::new(bytes);
-    let mut archive = zip::ZipArchive::new(reader).map_err(|e| e.to_string())?;
-    let mut found = false;
-    for i in 0..archive.len() {
-        let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
-        if f.name().eq_ignore_ascii_case(server_bin_name()) {
-            let mut out = std::fs::File::create(server_bin()).map_err(|e| e.to_string())?;
-            std::io::copy(&mut f, &mut out).map_err(|e| e.to_string())?;
-            found = true;
-            break;
-        }
+    // The archive is about to be executed: refuse it unless it matches the pinned digest.
+    let actual = format!("{:x}", Sha256::digest(&bytes));
+    if actual != expected {
+        return Err(format!("llama.cpp archive checksum mismatch (got {actual})"));
     }
-    let _ = std::fs::remove_file(&zip);
-    if found { Ok(()) } else { Err(format!("{} not found in archive", server_bin_name())) }
+
+    let dir = engine_dir();
+    if asset.ends_with(".zip") {
+        extract_zip(&bytes, &dir)?;
+    } else {
+        extract_tar_gz(&bytes, &dir)?;
+    }
+    if !server_bin().exists() {
+        return Err(format!("{} not found in archive", server_bin_name()));
+    }
+    make_executable(&server_bin())
 }
 
 fn is_listening(port: u16) -> bool {
@@ -143,15 +233,19 @@ fn measure_speed(app: &tauri::AppHandle, port: u16) -> Option<f64> {
     let resp = client.post(&url).json(&body).send().ok()?;
     let json: serde_json::Value = resp.json().ok()?;
     let elapsed = start.elapsed().as_secs_f64();
-    let text = json
-        .pointer("/choices/0/message/content")?
-        .as_str()
-        .unwrap_or("")
-        .to_string();
-    // llama.cpp non-streaming response doesn't include token count; estimate
-    // using the 4-chars-per-token heuristic, then compute tokens/sec.
-    let est_tokens = if text.is_empty() { 0.0 } else { (text.len() as f64) / 4.0 };
-    let tps = if elapsed > 0.0 { est_tokens / elapsed } else { est_tokens };
+    // llama-server reports exact generation speed in `timings`. Estimate from the
+    // output length only when that field is missing.
+    let tps = json
+        .pointer("/timings/predicted_per_second")
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(|| {
+            let chars = json
+                .pointer("/choices/0/message/content")
+                .and_then(|v| v.as_str())
+                .map_or(0, |s| s.len());
+            let est = chars as f64 / 4.0;
+            if elapsed > 0.0 { est / elapsed } else { est }
+        });
     let est = app.state::<Arc<AppState>>();
     let mut st = est.engine.status.lock().ok()?;
     st.measured_tps = Some(tps);
@@ -188,7 +282,7 @@ pub fn probe_embed_dim(port: u16) -> Result<usize, String> {
     Ok(bytes.len() / 4)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_engine(
     app: tauri::AppHandle,
     model_path: String,
@@ -196,6 +290,7 @@ pub fn start_engine(
     gpu_layers: Option<i32>,
     embed_model_path: Option<String>,
     embed_port: Option<u16>,
+    context_size: Option<usize>,
 ) -> Result<EngineStatus, String> {
     let state = app.state::<Arc<AppState>>();
     let engine = &state.engine;
@@ -212,8 +307,11 @@ pub fn start_engine(
     }
 
     let result = (|| -> Result<EngineStatus, String> {
+        // Honour the context size chosen in Settings instead of a fixed 8192.
+        let ctx = context_size.unwrap_or(8192).clamp(512, 262_144);
         let requested = port.unwrap_or_else(pick_free_port);
-        let (child, actual_port) = spawn_server(&model_path, requested, gpu_layers.unwrap_or(-1), "ragit-model", true, 8192)?;
+        // The chat server must not run in --embedding mode: that restricts it to embeddings.
+        let (child, actual_port) = spawn_server(&model_path, requested, gpu_layers.unwrap_or(-1), "ragit-model", false, ctx)?;
 
         let dim = probe_embed_dim(actual_port).ok();
 
@@ -372,6 +470,20 @@ pub fn embed_dim() -> Option<usize> {
     embed_dim_from(state)
 }
 
+/// Forward a child's output to our stderr. Without a reader the pipe fills up
+/// and the child blocks forever once llama-server logs enough.
+fn drain_pipe<R: std::io::Read + Send + 'static>(pipe: R) {
+    use std::io::BufRead;
+    std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(pipe);
+        let mut line = String::new();
+        while reader.read_line(&mut line).map(|n| n > 0).unwrap_or(false) {
+            eprintln!("llama-server: {}", line.trim_end());
+            line.clear();
+        }
+    });
+}
+
 /// Spawn a llama-server instance; retries nearby ports on conflict.
 fn spawn_server(
     model_path: &str,
@@ -412,6 +524,12 @@ fn spawn_server(
                 return Err(format!("failed to start engine: {e}"));
             }
         };
+        if let Some(stdout) = child.stdout.take() {
+            drain_pipe(stdout);
+        }
+        if let Some(stderr) = child.stderr.take() {
+            drain_pipe(stderr);
+        }
 
         for _ in 0..40 {
             if is_listening(p) {
@@ -441,5 +559,53 @@ pub fn init_state() -> EngineState {
         }),
         start_in_progress: AtomicBool::new(false),
         embed_dim: Mutex::new(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ASSETS: [&str; 6] = [
+        "win-cpu-x64.zip",
+        "win-cpu-arm64.zip",
+        "ubuntu-x64.tar.gz",
+        "ubuntu-arm64.tar.gz",
+        "macos-arm64.tar.gz",
+        "macos-x64.tar.gz",
+    ];
+
+    /// Every archive the downloader can pick must carry a pinned digest, otherwise
+    /// an unverified binary would be unpacked and executed.
+    #[test]
+    fn every_supported_asset_is_pinned() {
+        for asset in ASSETS {
+            let digest = expected_sha256(asset).expect(asset);
+            assert_eq!(digest.len(), 64, "{asset} digest is not a SHA-256");
+            assert!(
+                digest.chars().all(|c| c.is_ascii_hexdigit()),
+                "{asset} digest is not hex"
+            );
+        }
+    }
+
+    #[test]
+    fn this_platform_has_a_downloadable_asset() {
+        match platform_asset() {
+            Ok(asset) => assert!(expected_sha256(asset).is_some(), "{asset} is not pinned"),
+            // Unsupported platforms are reported, not silently mis-downloaded.
+            Err(e) => assert!(e.contains("no llama.cpp build"), "{e}"),
+        }
+    }
+
+    #[test]
+    fn asset_names_match_the_pinned_release_scheme() {
+        for asset in ASSETS {
+            let url = format!(
+                "https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_TAG}/llama-{LLAMA_TAG}-bin-{asset}"
+            );
+            assert!(url.ends_with(asset), "{url}");
+            assert!(asset.ends_with(".zip") || asset.ends_with(".tar.gz"));
+        }
     }
 }

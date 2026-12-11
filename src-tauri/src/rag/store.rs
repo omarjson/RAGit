@@ -223,6 +223,9 @@ impl Store {
                 params![id],
             )
             .map_err(|e| e.to_string())?;
+            // Drop the previous chunks so re-indexing does not duplicate them.
+            conn.execute("DELETE FROM chunks WHERE file_id = ?1", params![id])
+                .map_err(|e| e.to_string())?;
             Ok(id)
         } else {
             conn.query_row(
@@ -357,7 +360,7 @@ impl Store {
 
     pub fn set_user_role(&self, user_id: &str, role: &str) -> Result<(), String> {
         let conn = self.conn()?;
-        conn.execute("UPDATE users SET role = ?1 WHERE id = ?2", params![user_id, role])
+        conn.execute("UPDATE users SET role = ?1 WHERE id = ?2", params![role, user_id])
             .map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -596,4 +599,32 @@ pub fn blob_to_float_vec(b: &[u8]) -> Vec<f32> {
     b.chunks_exact(4)
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedding_blob_round_trips() {
+        let v = vec![0.0f32, 1.5, -2.25, 3.75e-3];
+        assert_eq!(blob_to_float_vec(&float_vec_to_blob(&v)), v);
+    }
+
+    #[test]
+    fn cosine_of_equal_vectors_is_one() {
+        let v = vec![0.6f32, 0.8];
+        assert!((cosine(&v, &v) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn cosine_of_orthogonal_vectors_is_zero() {
+        assert_eq!(cosine(&[1.0, 0.0], &[0.0, 1.0]), 0.0);
+    }
+
+    #[test]
+    fn cosine_rejects_length_mismatch_instead_of_panicking() {
+        assert_eq!(cosine(&[1.0, 0.0], &[1.0]), 0.0);
+        assert_eq!(cosine(&[0.0, 0.0], &[1.0, 1.0]), 0.0);
+    }
 }

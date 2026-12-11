@@ -25,7 +25,6 @@ pub struct AppState {
     pub indexer: IndexerState,
     pub zvec: ZvecPool,
     pub team: Mutex<Option<Arc<TeamState>>>,
-    pub active_model: Mutex<Option<String>>,
 }
 
 /// Global handle for background threads (indexer, scheduler, team).
@@ -54,25 +53,23 @@ pub fn run() {
         indexer,
         zvec,
         team: Mutex::new(None),
-        active_model: Mutex::new(None),
     });
 
     APP_STATE.set(Arc::clone(&app_state)).ok();
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::clone(&app_state))
         .invoke_handler(tauri::generate_handler![
             commands::detect_hardware,
             commands::list_models,
             commands::search_hf_models,
+            catalog::resolve_model_file,
             download::download_model,
             engine::start_engine,
             engine::stop_engine,
             engine::engine_status,
             chat::chat_stream,
-            commands::greet,
             rag::indexer::index_library,
             rag::indexer::pause_index,
             rag::indexer::resume_index,
