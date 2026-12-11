@@ -30,7 +30,7 @@ LLMs locally via **llama.cpp**. It lets you:
 
 ## Tech Stack
 
-- **Tauri v2** desktop shell (Rust)
+- **Tauri v2** desktop shell (Rust), CSP enabled, no shell plugin exposed
 - **React + Vite + Tailwind** frontend
 - **llama.cpp** (`llama-server`) sidecar for chat / embeddings / vision
   (auto-downloaded per-platform: Windows, Linux, macOS)
@@ -43,7 +43,7 @@ LLMs locally via **llama.cpp**. It lets you:
 
 ### Prerequisites
 
-- **Node.js 18+** and npm
+- **Node.js 20+** and npm
 - **Rust** (stable) with the **MSVC** toolchain on Windows
   (Linux/macOS: the platform C toolchain)
 - (Optional, for media) `ffmpeg`, `whisper.cpp`, `pdftotext`, `tesseract`
@@ -62,17 +62,41 @@ npm run tauri build
 ```
 
 The first time you launch a model, RAGit downloads the `llama.cpp` `llama-server`
-binary for your platform automatically.
+binary for your platform (Windows, Linux, macOS) and verifies it against a pinned
+SHA-256 before running it.
 
 ## Using RAGit
 
 1. Open **Models**, pick a quant that fits your RAM/VRAM, **Download** then **Launch**.
+   Pick an `embed` model in the same row to launch an embedding server next to it —
+   RAG needs one.
 2. Open **Indexing**, choose a depth level (L1 raw → L5 rerank), click **Index Folder**.
    Watch progress; you can **Pause / Resume / Cancel** anytime.
 3. Open **Chat**, enable **RAG mode** (and optionally **Rerank**), and ask questions —
-   answers cite the source files.
+   answers cite the source files. Without an embedding model running, RAG reports an
+   error instead of guessing.
 4. (Optional) **Team** tab → **Start Team Server** to share the library over your LAN.
    The first account created becomes admin.
+
+## Verify your build
+
+```bash
+npm run build                       # typecheck + bundle the frontend
+cd src-tauri && cargo test --lib    # chunking, cosine, catalog, engine pinning
+cd src-tauri && cargo check
+```
+
+See [`docs/MODERNIZATION.md`](./docs/MODERNIZATION.md) for what was checked against
+upstream, the defects fixed, the test matrix, and the roadmap.
+
+## Security notes
+
+- Local Mode binds `127.0.0.1` only; files and prompts never leave the machine.
+- Team Mode has **no TLS**. Use it on a trusted network or behind a TLS reverse proxy.
+- The engine binary is downloaded once and verified against a pinned SHA-256 before
+  it is executed.
+- The webview runs under a Content-Security-Policy that allows only the app bundle,
+  its fonts, the local engine and the team server.
 
 ## Project Layout
 

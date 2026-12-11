@@ -234,3 +234,58 @@ RAGit/
   dev machine, so image/audio/video steps require the user to install them (or a vision model for
   images). Text/document parsers (docx/xlsx/pptx/html/epub/pdf) work fully offline.
 ```
+
+
+### Round 10 — hardening & modernization (COMPLETE)
+
+Reviewed every module against upstream (llama.cpp releases, Hugging Face GGUF trees,
+zvec-rust, Tauri v2) and fixed runtime defects that compiled cleanly:
+
+- `engine.rs`: per-platform asset table for the pinned llama.cpp build, `.zip` **and**
+  `.tar.gz` extraction of *all* archive members, pinned SHA-256 per archive, `+x` on
+  Unix, real `timings.predicted_per_second`, no `--embedding` on the chat server.
+- `build.rs`: zvec library copied next to the actual binary (`OUT_DIR`-derived) instead
+  of `<repo>/target`.
+- `catalog/models.yaml`: real single-file GGUF names and sizes; Qwen3 entries replace
+  the split Qwen2.5 7B/14B/32B entries; explicit `file` per quant.
+- `rag/mod.rs`: retrieval requires the embedding server, `index_path` (dead, mismatched
+  embed model) removed.
+- `rag/indexer.rs`: zvec `upsert` instead of `insert`; summaries go to the chat server.
+- `rag/store.rs`: re-indexing deletes the previous chunks; `set_user_role` binds its
+  parameters in the right order.
+- `rag/parse.rs`: character-based chunking with a guaranteed step.
+- `chat.rs`: SSE body read line by line so tokens actually stream.
+- `team.rs`: signing key written `0600`; password floor 8.
+- Commands that do network or disk work are `#[tauri::command(async)]`.
+- `tauri.conf.json`: Content-Security-Policy enabled.
+- Unit tests for chunking, cosine, catalog validity and engine pinning; `cargo test`
+  added to CI.
+- Study and roadmap: [`docs/MODERNIZATION.md`](./docs/MODERNIZATION.md).
+
+### Round 11 — behaviour fixes (COMPLETE)
+
+- `engine.rs`: llama-server stdout/stderr are drained to the app log; the pipe used
+  to fill up and block the child (engine appeared to hang).
+- `rag/indexer.rs`: one auto-reindex loop per library with a stop flag, so
+  "Auto-reindex" can be turned off and enabling twice no longer starts two loops; a
+  second index job on the same library is refused instead of losing the first job's
+  controls; resuming skips exactly the files already indexed.
+- `rag/vision.rs`: video frames go into a private temp directory and only its frames
+  are described (it used to describe every file in the shared temp dir).
+- `hardware.rs`: cross-platform GPU detection (`nvidia-smi`, `/sys/class/drm`,
+  `sysctl`), WMI only as the Windows fallback.
+- `rag/mod.rs`: `rag_chat` keeps only the latest turns so a long conversation does
+  not overflow the context window.
+
+
+### Round 12 — dependency & setting hygiene (COMPLETE)
+
+- Removed the unused `tauri-plugin-shell` (Cargo dep, plugin registration,
+  `shell:allow-open` capability, npm package) and the unused `rand` crate.
+- Removed the dead `greet` command, `active_model` state, and the guessed
+  `default_file` on search hits (`guess_default_file`).
+- `start_engine` now honours the **Context size** setting instead of hardcoding
+  `-c 8192`; the value flows from Settings through `EngineContext`.
+- `package.json` declares `engines.node >= 20`; README matches.
+- CI: `cargo test --lib` runs in the new `tests` job; the pipeline is the check
+  this repository relies on, since no local shell is available to the agent.

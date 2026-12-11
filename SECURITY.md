@@ -25,3 +25,12 @@ We aim to acknowledge reports within 7 days and provide a fix or mitigation plan
 - **Team Mode** exposes an HTTP server on `0.0.0.0` for LAN sharing. It uses HMAC-signed
   session tokens and Argon2 password hashing, but **no TLS**. Only enable Team Mode on a
   trusted network, and consider a reverse proxy with TLS for untrusted environments.
+- The signing key for session tokens is stored in the app data directory with mode
+  `0600` on Unix.
+- The `llama.cpp` engine binary is downloaded from the pinned GitHub release and
+  **verified against a pinned SHA-256** before it is executed. An archive without a
+  pinned digest is refused.
+- The webview runs under a Content-Security-Policy (`tauri.conf.json`) that allows only
+  the app bundle, Google Fonts, the local engine ports and the team server.
+- The first account registered in Team Mode becomes `admin`; start the team server on a
+  machine you control and register that account before sharing the address.
