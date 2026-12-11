@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 300" width="940" height="300" role="img" aria-label="Retrieval flow: question, embedding, hybrid search, top chunks, cited answer">
+  <rect width="940" height="300" rx="16" fill="#0B0D17"/>
+  <text x="32" y="42" font-family="Inter, system-ui, sans-serif" font-size="20" font-weight="600" fill="#E2E4F0">How a question is answered</text>
+  <text x="32" y="66" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#8B8DA6">RAG mode. Retrieval happens locally, against the index the apper built out of band.</text>
+
+  <g font-family="Inter, system-ui, sans-serif">
+    <rect x="32" y="96" width="156" height="92" rx="10" fill="#141626" stroke="#2A2D45"/>
+    <text x="48" y="124" font-size="13" font-weight="600" fill="#F0B429">1 · Question</text>
+    <text x="48" y="148" font-size="12" fill="#E2E4F0">Chat input</text>
+    <text x="48" y="168" font-size="12" fill="#8B8DA6">RAG toggle on</text>
+
+    <path d="M188 142h28" stroke="#F0B429" stroke-width="2"/><path d="M216 142l-8-4v8z" fill="#F0B429"/>
+
+    <rect x="216" y="96" width="156" height="92" rx="10" fill="#141626" stroke="#2A2D45"/>
+    <text x="232" y="124" font-size="13" font-weight="600" fill="#A78BFA">2 · Embed</text>
+    <text x="232" y="148" font-size="12" fill="#E2E4F0">/v1/embeddings</text>
+    <text x="232" y="168" font-size="12" fill="#8B8DA6">same model as index</text>
+
+    <path d="M372 142h28" stroke="#A78BFA" stroke-width="2"/><path d="M400 142l-8-4v8z" fill="#A78BFA"/>
+
+    <rect x="400" y="96" width="176" height="92" rx="10" fill="#141626" stroke="#2A2D45"/>
+    <text x="416" y="124" font-size="13" font-weight="600" fill="#60A5FA">3 · Hybrid search</text>
+    <text x="416" y="148" font-size="12" fill="#E2E4F0">dense + FTS, RRF</text>
+    <text x="416" y="168" font-size="12" fill="#8B8DA6">optional lexical rerank</text>
+
+    <path d="M576 142h28" stroke="#60A5FA" stroke-width="2"/><path d="M604 142l-8-4v8z" fill="#60A5FA"/>
+
+    <rect x="604" y="96" width="146" height="92" rx="10" fill="#141626" stroke="#2A2D45"/>
+    <text x="620" y="124" font-size="13" font-weight="600" fill="#34D399">4 · Context</text>
+    <text x="620" y="148" font-size="12" fill="#E2E4F0">top-k chunks</text>
+    <text x="620" y="168" font-size="12" fill="#8B8DA6">file#chunk labels</text>
+
+    <path d="M750 142h28" stroke="#34D399" stroke-width="2"/><path d="M778 142l-8-4v8z" fill="#34D399"/>
+
+    <rect x="778" y="96" width="130" height="92" rx="10" fill="#141626" stroke="#2A2D45"/>
+    <text x="794" y="124" font-size="13" font-weight="600" fill="#F0B429">5 · Answer</text>
+    <text x="794" y="148" font-size="12" fill="#E2E4F0">streamed</text>
+    <text x="794" y="168" font-size="12" fill="#8B8DA6">cites sources</text>
+  </g>
+
+  <rect x="32" y="216" width="876" height="56" rx="10" fill="#141626" stroke="#2A2D45"/>
+  <text x="48" y="240" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#8B8DA6">Retrieved context is injected as a system message; the model is told to cite file names.</text>
+  <text x="48" y="260" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#8B8DA6">Without an embedding model running, RAG refuses with an error instead of answering from nothing.</text>
+</svg>

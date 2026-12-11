@@ -303,3 +303,19 @@ Pushed to `main` and read the GitHub Actions results, fixing what failed:
 - CI gained `Rust (unit tests)` and `Package (Linux deb)` jobs; actions bumped to
   checkout v7, setup-node v7, cache v6.
 - Green: Frontend, `cargo check`, `cargo test --lib` on `d3949d7`.
+
+
+### Round 14 — repository presentation (COMPLETE)
+
+- `README.md` rebuilt: logo, badges, interface mockup, feature table, five-step first
+  run, architecture and retrieval diagrams, indexing-depth table, supported formats,
+  the real model catalog with sizes, the fitness rule, measured CI numbers, a fair
+  comparison with Ollama / LM Studio / AnythingLLM / Open WebUI / Jan, and use cases.
+- `docs/images/`: logo, architecture, indexing levels, retrieval flow, interface
+  mockup, CI timings (all SVG, no external fonts or scripts).
+- `docs/BENCHMARKS.md`: what was measured (CI stage times, artefact bytes, test
+  inventory), what must be measured per machine, and how to reproduce both.
+- `scripts/bench-ragit.mjs` (+ `npm run bench`): reads llama.cpp's own `timings` and
+  embedding latency and prints a Markdown row to paste into the benchmark table.
+- Claims kept honest: model downloads are not digest-checked yet, "rerank" is lexical,
+  and the screenshots are labelled mockups.

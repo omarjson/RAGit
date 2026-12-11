@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 600" width="940" height="600" role="img" aria-label="Interface mockup of the RAGit chat screen with the index sidebar">
+  <rect width="940" height="600" rx="16" fill="#0B0D17"/>
+
+  <!-- window chrome -->
+  <rect x="24" y="24" width="892" height="552" rx="12" fill="#0B0D17" stroke="#2A2D45"/>
+  <text x="44" y="50" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600" fill="#E2E4F0">RAGit</text>
+  <circle cx="866" cy="45" r="5" fill="#2A2D45"/>
+  <circle cx="884" cy="45" r="5" fill="#2A2D45"/>
+  <circle cx="902" cy="45" r="5" fill="#2A2D45"/>
+
+  <!-- sidebar -->
+  <rect x="24" y="64" width="190" height="512" fill="#141626"/>
+  <rect x="214" y="64" width="1" height="512" fill="#2A2D45"/>
+  <g font-family="Inter, system-ui, sans-serif" font-size="13">
+    <rect x="40" y="84" width="158" height="34" rx="8" fill="#1C1E32"/>
+    <rect x="40" y="84" width="3" height="34" rx="1.5" fill="#F0B429"/>
+    <text x="56" y="106" fill="#E2E4F0">Model Hub</text>
+    <text x="56" y="148" fill="#8B8DA6">Library</text>
+    <text x="56" y="180" fill="#8B8DA6">Indexing</text>
+    <text x="56" y="212" fill="#8B8DA6">Chat</text>
+    <text x="56" y="244" fill="#8B8DA6">Settings</text>
+    <text x="56" y="276" fill="#8B8DA6">Team</text>
+  </g>
+  <rect x="40" y="516" width="158" height="44" rx="8" fill="#1C1E32"/>
+  <text x="54" y="536" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#8B8DA6">engine</text>
+  <circle cx="54" cy="549" r="3" fill="#34D399"/>
+  <text x="66" y="553" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#E2E4F0">qwen3-8b · 38 tok/s</text>
+
+  <!-- main -->
+  <text x="240" y="98" font-family="Inter, system-ui, sans-serif" font-size="18" font-weight="600" fill="#E2E4F0">Chat</text>
+  <rect x="240" y="112" width="396" height="384" rx="10" fill="#141626" stroke="#2A2D45"/>
+  <g font-family="Inter, system-ui, sans-serif" font-size="12">
+    <rect x="336" y="132" width="284" height="40" rx="8" fill="#F0B429" opacity="0.18"/>
+    <text x="350" y="157" fill="#E2E4F0">Which clause covers renewal notice periods?</text>
+
+    <rect x="256" y="186" width="364" height="156" rx="8" fill="#1C1E32"/>
+    <text x="270" y="208" fill="#E2E4F0">Clause 7.2 requires 60 days' written notice before</text>
+    <text x="270" y="226" fill="#E2E4F0">renewal, counted from the anniversary date.</text>
+    <text x="270" y="252" fill="#8B8DA6">Sources</text>
+    <text x="270" y="272" fill="#F0B429">[1] master-agreement.pdf#14</text>
+    <text x="270" y="290" fill="#F0B429">[2] renewal-policy.docx#3</text>
+
+    <rect x="336" y="358" width="284" height="40" rx="8" fill="#F0B429" opacity="0.18"/>
+    <text x="350" y="383" fill="#E2E4F0">Summarise it in two sentences.</text>
+
+    <rect x="256" y="412" width="364" height="64" rx="8" fill="#1C1E32"/>
+    <text x="270" y="434" fill="#E2E4F0">Renewal is automatic unless either party gives</text>
+    <text x="270" y="452" fill="#E2E4F0">60 days' written notice before the anniversary.</text>
+    <text x="270" y="470" fill="#8B8DA6">sources: [1] [2]</text>
+  </g>
+  <rect x="240" y="512" width="300" height="40" rx="8" fill="#0B0D17" stroke="#2A2D45"/>
+  <text x="256" y="537" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#8B8DA6">Ask your library…</text>
+  <rect x="552" y="512" width="84" height="40" rx="8" fill="#F0B429"/>
+  <text x="576" y="537" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#0B0D17">Send</text>
+
+  <!-- index sidebar -->
+  <rect x="652" y="64" width="264" height="512" fill="#141626"/>
+  <rect x="651" y="64" width="1" height="512" fill="#2A2D45"/>
+  <g font-family="Inter, system-ui, sans-serif" font-size="12">
+    <text x="672" y="96" font-size="13" font-weight="600" fill="#E2E4F0">Index</text>
+    <rect x="672" y="112" width="224" height="32" rx="8" fill="#1C1E32" stroke="#2A2D45"/>
+    <text x="688" y="133" fill="#E2E4F0">Index Folder</text>
+    <text x="672" y="170" fill="#8B8DA6">Depth level</text>
+    <rect x="672" y="180" width="224" height="32" rx="8" fill="#0B0D17" stroke="#2A2D45"/>
+    <text x="688" y="201" fill="#E2E4F0">L4 · Dense (embeddings)</text>
+
+    <text x="672" y="238" fill="#8B8DA6">job</text>
+    <rect x="672" y="248" width="224" height="8" rx="4" fill="#1C1E32"/>
+    <rect x="672" y="248" width="148" height="8" rx="4" fill="#F0B429"/>
+    <text x="672" y="276" fill="#8B8DA6">running · 31/48 · master-agreement.pdf</text>
+    <rect x="672" y="288" width="70" height="26" rx="6" fill="#1C1E32"/>
+    <text x="682" y="305" fill="#E2E4F0">Pause</text>
+    <rect x="750" y="288" width="70" height="26" rx="6" fill="#1C1E32"/>
+    <text x="760" y="305" fill="#E2E4F0">Resume</text>
+    <rect x="828" y="288" width="68" height="26" rx="6" fill="#1C1E32"/>
+    <text x="838" y="305" fill="#E2E4F0">Cancel</text>
+
+    <text x="672" y="348" fill="#E2E4F0">RAG mode</text>
+    <rect x="856" y="338" width="34" height="18" rx="9" fill="#F0B429"/>
+    <circle cx="881" cy="347" r="7" fill="#0B0D17"/>
+    <text x="672" y="378" fill="#E2E4F0">Rerank chunks</text>
+    <rect x="856" y="368" width="34" height="18" rx="9" fill="#1C1E32" stroke="#2A2D45"/>
+    <circle cx="865" cy="377" r="7" fill="#8B8DA6"/>
+
+    <text x="672" y="416" fill="#8B8DA6">Indexed files</text>
+    <rect x="672" y="426" width="224" height="120" rx="8" fill="#0B0D17" stroke="#2A2D45"/>
+    <text x="686" y="448" fill="#E2E4F0">master-agreement.pdf</text>
+    <text x="686" y="464" fill="#34D399">done · L4 · 31</text>
+    <text x="686" y="488" fill="#E2E4F0">renewal-policy.docx</text>
+    <text x="686" y="504" fill="#34D399">done · L4 · 8</text>
+    <text x="686" y="528" fill="#E2E4F0">handbook.epub</text>
+    <text x="686" y="544" fill="#8B8DA6">pending · L0 · 0</text>
+  </g>
+
+  <text x="24" y="592" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#8B8DA6">Interface mockup: layout and palette mirror the shipped components (docs/images/ui-mockup.svg).</text>
+</svg>

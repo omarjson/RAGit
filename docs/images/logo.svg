@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" role="img" aria-label="RAGit logo">
+  <rect width="640" height="160" rx="18" fill="#0B0D17"/>
+  <rect x="24" y="32" width="96" height="96" rx="22" fill="#F0B429"/>
+  <path d="M48 74c-8 0-14 6-14 14s6 14 14 14" fill="none" stroke="#0B0D17" stroke-width="7" stroke-linecap="round"/>
+  <path d="M96 74c8 0 14 6 14 14s-6 14-14 14" fill="none" stroke="#0B0D17" stroke-width="7" stroke-linecap="round"/>
+  <rect x="48" y="46" width="48" height="56" rx="7" fill="#0B0D17"/>
+  <rect x="57" y="58" width="30" height="4" rx="2" fill="#F0B429"/>
+  <rect x="57" y="69" width="30" height="4" rx="2" fill="#F0B429"/>
+  <rect x="57" y="80" width="20" height="4" rx="2" fill="#F0B429"/>
+  <text x="144" y="80" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="42" font-weight="700" fill="#E2E4F0">RAGit</text>
+  <text x="146" y="108" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" fill="#8B8DA6">On-device RAG · local models · your files</text>
+</svg>

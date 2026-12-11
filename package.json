@@ -12,6 +12,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
+    "bench": "node scripts/bench-ragit.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

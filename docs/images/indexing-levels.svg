@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 380" width="940" height="380" role="img" aria-label="The five indexing depth levels, from raw chunking to entities and reranking">
+  <rect width="940" height="380" rx="16" fill="#0B0D17"/>
+  <text x="32" y="44" font-family="Inter, system-ui, sans-serif" font-size="20" font-weight="600" fill="#E2E4F0">Five indexing depths</text>
+  <text x="32" y="68" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#8B8DA6">Each level is cumulative. Indexing runs out of band, so queries never wait for it.</text>
+
+  <g font-family="Inter, system-ui, sans-serif">
+    <rect x="32" y="92" width="876" height="46" rx="8" fill="#141626" stroke="#2A2D45"/>
+    <rect x="32" y="92" width="6" height="46" rx="3" fill="#F0B429"/>
+    <text x="56" y="121" font-size="14" font-weight="600" fill="#F0B429">L1</text>
+    <text x="96" y="121" font-size="14" fill="#E2E4F0">Raw chunking</text>
+    <text x="300" y="121" font-size="13" fill="#8B8DA6">Character-safe sliding window, 1000 chars with 100 overlap</text>
+    <text x="812" y="121" font-size="12" fill="#34D399">fast</text>
+
+    <rect x="32" y="146" width="876" height="46" rx="8" fill="#141626" stroke="#2A2D45"/>
+    <rect x="32" y="146" width="6" height="46" rx="3" fill="#F0B429"/>
+    <text x="56" y="175" font-size="14" font-weight="600" fill="#F0B429">L2</text>
+    <text x="96" y="175" font-size="14" fill="#E2E4F0">+ structure</text>
+    <text x="300" y="175" font-size="13" fill="#8B8DA6">Splits on headings and keeps the section title on every chunk</text>
+    <text x="812" y="175" font-size="12" fill="#34D399">fast</text>
+
+    <rect x="32" y="200" width="876" height="46" rx="8" fill="#141626" stroke="#2A2D45"/>
+    <rect x="32" y="200" width="6" height="46" rx="3" fill="#F0B429"/>
+    <text x="56" y="229" font-size="14" font-weight="600" fill="#F0B429">L3</text>
+    <text x="96" y="229" font-size="14" fill="#E2E4F0">+ summaries</text>
+    <text x="300" y="229" font-size="13" fill="#8B8DA6">One sentence per chunk from the local model, prefixed for retrieval</text>
+    <text x="812" y="229" font-size="12" fill="#F0B429">LLM</text>
+
+    <rect x="32" y="254" width="876" height="46" rx="8" fill="#141626" stroke="#2A2D45"/>
+    <rect x="32" y="254" width="6" height="46" rx="3" fill="#F0B429"/>
+    <text x="56" y="283" font-size="14" font-weight="600" fill="#F0B429">L4</text>
+    <text x="96" y="283" font-size="14" fill="#E2E4F0">+ dense vectors</text>
+    <text x="300" y="283" font-size="13" fill="#8B8DA6">Embeddings from the dedicated embed model, stored in zvec (HNSW)</text>
+    <text x="812" y="283" font-size="12" fill="#F0B429">embed</text>
+
+    <rect x="32" y="308" width="876" height="46" rx="8" fill="#141626" stroke="#2A2D45"/>
+    <rect x="32" y="308" width="6" height="46" rx="3" fill="#F0B429"/>
+    <text x="56" y="337" font-size="14" font-weight="600" fill="#F0B429">L5</text>
+    <text x="96" y="337" font-size="14" fill="#E2E4F0">+ entities &amp; keywords</text>
+    <text x="300" y="337" font-size="13" fill="#8B8DA6">Capitalised terms and ALLCAPS tokens appended as retrieval hints</text>
+    <text x="812" y="337" font-size="12" fill="#F0B429">deepest</text>
+  </g>
+</svg>
