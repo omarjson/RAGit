@@ -1,7 +1,7 @@
 ﻿use serde::Serialize;
 use std::process::Command;
 use std::sync::OnceLock;
-use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
+use sysinfo::System;
 
 /// Cross-platform hardware probe used to decide whether a model fits on this machine.
 #[derive(Debug, Serialize, Clone)]
