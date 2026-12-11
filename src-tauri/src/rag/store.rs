@@ -18,27 +18,6 @@ impl Clone for Store {
 }
 
 #[derive(Debug, Serialize, Clone)]
-pub struct RetrievedChunk {
-    pub id: i64,
-    pub library_id: String,
-    pub file_name: String,
-    pub chunk_index: i64,
-    pub content: String,
-    pub score: f32,
-}
-
-#[derive(Debug, Serialize, Clone, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum IndexStatus {
-    Pending,
-    Indexing,
-    Paused,
-    Done,
-    Error,
-    Canceled,
-}
-
-#[derive(Debug, Serialize, Clone)]
 pub struct FileRecord {
     pub id: i64,
     pub library_id: String,
@@ -182,23 +161,6 @@ impl Store {
             [],
         ).map_err(|e| e.to_string())?;
         Ok(count)
-    }
-
-    pub fn add_file(
-        &self,
-        library_id: &str,
-        path: &str,
-        file_name: &str,
-        content_hash: &str,
-    ) -> Result<i64, String> {
-        let conn = self.conn()?;
-        conn.query_row(
-            "INSERT INTO files (library_id, path, file_name, content_hash)
-             VALUES (?1,?2,?3,?4) RETURNING id",
-            params![library_id, path, file_name, content_hash],
-            |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())
     }
 
     pub fn upsert_file(
@@ -476,18 +438,6 @@ impl Store {
         Ok(out)
     }
 
-    pub fn add_chunk(
-        &self,
-        library_id: &str,
-        file_id: i64,
-        file_name: &str,
-        chunk_index: i64,
-        content: &str,
-        embedding: &[f32],
-    ) -> Result<i64, String> {
-        self.add_chunk_enriched(library_id, file_id, file_name, chunk_index, 1, content, Some(float_vec_to_blob(embedding)))
-    }
-
     pub fn add_chunk_enriched(
         &self,
         library_id: &str,
@@ -508,56 +458,6 @@ impl Store {
         Ok(conn.last_insert_rowid())
     }
 
-    /// In-Rust cosine similarity search (no SQLite extension needed).
-    pub fn search(
-        &self,
-        library_id: &str,
-        query_embedding: &[f32],
-        k: usize,
-    ) -> Result<Vec<RetrievedChunk>, String> {
-        let conn = self.conn()?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, library_id, file_name, chunk_index, content, embedding
-                 FROM chunks WHERE library_id = ?1 AND embedding IS NOT NULL",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(params![library_id], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, Vec<u8>>(5)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-
-        let mut scored: Vec<(f32, RetrievedChunk)> = Vec::new();
-        for r in rows {
-            let (id, lib, name, idx, content, blob) = r.map_err(|e| e.to_string())?;
-            let emb = blob_to_float_vec(&blob);
-            if emb.len() == query_embedding.len() {
-                let s = cosine(query_embedding, &emb);
-                scored.push((
-                    s,
-                    RetrievedChunk {
-                        id,
-                        library_id: lib,
-                        file_name: name,
-                        chunk_index: idx,
-                        content,
-                        score: s,
-                    },
-                ));
-            }
-        }
-        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-        Ok(scored.into_iter().take(k).map(|(_, c)| c).collect())
-    }
-
     pub fn file_count(&self, library_id: &str) -> Result<usize, String> {
         let conn = self.conn()?;
         conn.query_row(
@@ -569,6 +469,10 @@ impl Store {
     }
 }
 
+/// Cosine similarity of two equal-length vectors, 0.0 otherwise.
+/// Retrieval itself runs in zvec; this is used by tests and by callers that
+/// score vectors outside the index.
+#[allow(dead_code)]
 pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len() {
         return 0.0;

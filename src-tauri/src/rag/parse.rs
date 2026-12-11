@@ -13,8 +13,13 @@ pub fn chunk_text(text: &str, chunk_size: usize, overlap: usize) -> Vec<String> 
     if chars.len() <= chunk_size {
         return vec![text.to_string()];
     }
-    // An overlap of chunk_size or more would never advance the window.
-    let step = chunk_size.saturating_sub(overlap).max(1);
+    // An overlap as large as the window means no overlap: stepping by 1 would
+    // produce one chunk per character.
+    let step = if overlap >= chunk_size {
+        chunk_size
+    } else {
+        chunk_size - overlap
+    };
     let mut chunks = Vec::new();
     let mut start = 0;
     while start < chars.len() {
@@ -250,12 +255,13 @@ mod tests {
         assert!(chunks.iter().all(|c| !c.is_empty()));
     }
 
-    /// An overlap at least as large as the window used to loop forever.
+    /// An overlap at least as large as the window used to loop forever; it is
+    /// treated as no overlap instead of degenerate one-char steps.
     #[test]
     fn oversized_overlap_terminates() {
         let chunks = chunk_text(&"abc".repeat(50), 10, 10);
-        assert!(!chunks.is_empty());
-        assert!(chunks.len() <= 50);
+        assert_eq!(chunks.len(), 15);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 10));
     }
 
     #[test]

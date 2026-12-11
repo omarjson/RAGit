@@ -40,10 +40,6 @@ impl ZvecPool {
         self.dim.load(Ordering::Relaxed)
     }
 
-    pub fn set_dim(&self, dim: u32) {
-        self.dim.store(dim, Ordering::Relaxed);
-    }
-
     pub fn collection_for(&self, library_id: &str) -> Result<Arc<Collection>, String> {
         let mut map = self.collections.lock().map_err(|e| e.to_string())?;
         if let Some(coll) = map.get(library_id) {
@@ -70,17 +66,6 @@ impl ZvecPool {
             coll.flush().map_err(|e| e.to_string())?;
         }
         Ok(())
-    }
-
-    pub fn optimize(&self, library_id: &str) -> Result<(), String> {
-        let coll = self.collection_for(library_id)?;
-        coll.optimize().map_err(|e| e.to_string())
-    }
-
-    pub fn remove_collection(&self, library_id: &str) {
-        if let Ok(mut map) = self.collections.lock() {
-            map.remove(library_id);
-        }
     }
 
     fn build_schema(dim: u32) -> Result<CollectionSchema, String> {

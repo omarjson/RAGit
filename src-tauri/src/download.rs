@@ -138,9 +138,3 @@ pub fn download_model(
     });
     let _ = app;
 }
-
-#[allow(dead_code)]
-pub fn model_path(filename: &str) -> Option<PathBuf> {
-    let p = models_dir().join(filename);
-    if p.exists() { Some(p) } else { None }
-}
