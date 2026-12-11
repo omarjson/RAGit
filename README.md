@@ -89,6 +89,15 @@ cd src-tauri && cargo check
 See [`docs/MODERNIZATION.md`](./docs/MODERNIZATION.md) for what was checked against
 upstream, the defects fixed, the test matrix, and the roadmap.
 
+CI runs three gates on every push: the frontend build, `cargo check`, and
+`cargo test --lib`. It also builds the Linux `.deb` and reports whether the zvec
+shared library is bundled. The Windows, macOS and Linux installers build on a `v*`
+tag, or from **Actions → CI → Run workflow** without tagging.
+
+If you build a package yourself, ship `zvec_c_api.dll` beside the executable
+(Windows), or `libzvec_c_api.*` in a sibling `lib/` directory next to `bin/` (Linux
+and macOS), which is the layout the emitted rpath expects.
+
 ## Security notes
 
 - Local Mode binds `127.0.0.1` only; files and prompts never leave the machine.

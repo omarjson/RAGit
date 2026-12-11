@@ -289,3 +289,17 @@ zvec-rust, Tauri v2) and fixed runtime defects that compiled cleanly:
 - `package.json` declares `engines.node >= 20`; README matches.
 - CI: `cargo test --lib` runs in the new `tests` job; the pipeline is the check
   this repository relies on, since no local shell is available to the agent.
+
+### Round 13 — verified on CI (COMPLETE)
+
+Pushed to `main` and read the GitHub Actions results, fixing what failed:
+
+- `cargo check` failed: removing `rand` also removed `rand_core`'s `getrandom`
+  feature that `argon2`'s `OsRng` needs. Now a direct `rand_core` dependency.
+- `cargo test --lib` ran 15 tests and one failed, exposing a real bug: an overlap
+  at least the chunk size produced one chunk per character. Fixed in `chunk_text`.
+- The hand-rolled zvec library copy was replaced with `zvec-rust-build::configure()`
+  (rpath + staged library), which is the upstream answer to the runtime path.
+- CI gained `Rust (unit tests)` and `Package (Linux deb)` jobs; actions bumped to
+  checkout v7, setup-node v7, cache v6.
+- Green: Frontend, `cargo check`, `cargo test --lib` on `d3949d7`.

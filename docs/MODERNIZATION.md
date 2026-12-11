@@ -90,6 +90,30 @@ against their current releases.
 25. **Node baseline**: `package.json` declares `engines.node >= 20`, matching the
     toolchain the CI and Vite build use.
 
+### Round 4 — the native library's runtime path
+
+26. **The app could not find `libzvec_c_api` after installation.** The library is
+    linked dynamically and cargo configures no runtime search path, so a copied
+    file was the only hope — and a build script cannot reliably see the download
+    (build scripts are not ordered by library dependencies). Replaced with
+    `zvec-rust-build::configure()`, the upstream helper: it emits the rpath
+    (beside the executable, and a sibling `../lib` for the `bin/<exe>` +
+    `lib/<shared lib>` deployment layout) and stages the library beside the built
+    binary, which also lets `cargo test` run with no environment variables.
+27. **CI now proves it rather than assuming it.** New `Rust (unit tests)` job runs
+    `cargo test --lib`; new `Package (Linux deb)` job builds the deb, lists its
+    contents, prints the binary's RPATH/RUNPATH and reports whether the zvec
+    library is bundled.
+28. **Action versions**: `actions/checkout` v7, `actions/setup-node` v7,
+    `actions/cache` v6 — the previous ones ran on the deprecated Node 20 runtime.
+29. **Oversized overlap**: an overlap at least the chunk size stepped one
+    character at a time; a small window produced a chunk per character. Now it is
+    treated as no overlap. The unit test that found it is in the suite.
+30. **Dead in-Rust vector search removed** (`Store::search`, `RetrievedChunk`,
+    `IndexStatus`, `add_file`, `add_chunk`, `ZvecPool::{set_dim, optimize,
+    remove_collection}`): retrieval has run in zvec since Phase 4, so the cosine
+    loop was dead weight with a misleading second code path.
+
 ## 3. How to verify
 
 ## 3. How to verify
@@ -168,8 +192,16 @@ Manual matrix (needs a machine with a GPU and a model):
 
 ## 5. Deliberately not changed
 
+- **React 18 → 19, Vite 5 → 7, Tailwind 3 → 4.** These are majors and each
+  needs a lockfile refresh (`npm install`) plus, for Tailwind 4, a new PostCSS
+  plugin and `@import "tailwindcss"` instead of `@tailwind` directives. Doing it
+  blind is how a working UI breaks; it belongs in one small branch with the
+  Frontend job as the gate. Everything else here is already on current versions.
+- **`Cargo.lock` / `package-lock.json` after dependency edits.** `cargo` and
+  `npm install` regenerate them; a hand-edited lock is worse than a stale one.
+  Run the build once locally and commit the refreshed locks.
 - **zvec pin (`0.5.1`) and Tauri 2.0 pins.** Bumping them changes native build
   requirements across three OSes; do it in a branch with a passing release build.
-- **The team server's session model.** Sessions are opaque HMAC-signed tokens plus a
-  DB row; that is sound. Only the bootstrap and transport issues above need work.
+- **The team server's session model.** Sessions are opaque HMAC-signed tokens plus
+  a DB row; that is sound. Only the bootstrap and transport issues above need work.
 - **`Team` and `Library` screens' inline styling.** Cosmetic; no behaviour risk.
