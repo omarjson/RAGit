@@ -4,6 +4,7 @@ import {
   detectHardware,
   listModels,
   searchModels,
+  resolveModelFile,
   downloadModel,
   type HardwareInfo,
   type CatalogModel,
@@ -38,7 +39,7 @@ function VariantRow({
   const { status, start, loading } = useEngine();
   const [embedModel, setEmbedModel] = useState<string>("");
 
-  const fileName = model.defaultFile.replace(/Q4_K_M/i, v.quant);
+  const fileName = v.file;
   const isRunning = status?.running && status?.modelPath?.includes(fileName);
 
   const handleDownload = () => {
@@ -220,19 +221,25 @@ function SearchHitRow({ hit }: { hit: SearchHit }) {
   const [progress, setProgress] = useState(0);
   const f = fitnessStyle[hit.fitness] ?? { label: "unknown", cls: "text-zinc-500" };
 
-  const handle = () => {
+  const handle = async () => {
     setState("downloading");
     setProgress(0);
-    downloadModel(hit.repo, hit.defaultFile, null, (e: DownloadEvent) => {
-      if (e.event === "progress") {
-        const pct = e.data.totalBytes > 0 ? (e.data.downloaded / e.data.totalBytes) * 100 : 0;
-        setProgress(pct);
-      } else if (e.event === "finished") {
-        setState("done"); setProgress(100);
-      } else if (e.event === "error") {
-        setState("error");
-      }
-    }).catch(() => setState("error"));
+    try {
+      // Ask Hugging Face for the real file name: a guess would 404.
+      const file = await resolveModelFile(hit.repo);
+      downloadModel(hit.repo, file, null, (e: DownloadEvent) => {
+        if (e.event === "progress") {
+          const pct = e.data.totalBytes > 0 ? (e.data.downloaded / e.data.totalBytes) * 100 : 0;
+          setProgress(pct);
+        } else if (e.event === "finished") {
+          setState("done"); setProgress(100);
+        } else if (e.event === "error") {
+          setState("error");
+        }
+      }).catch(() => setState("error"));
+    } catch {
+      setState("error");
+    }
   };
 
   return (

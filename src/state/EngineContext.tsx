@@ -5,7 +5,7 @@ interface EngineContextValue {
   status: EngineStatus | null;
   loading: boolean;
   error: string | null;
-  start: (modelPath: string, port?: number, gpuLayers?: number, embedModelPath?: string, embedPort?: number) => Promise<EngineStatus>;
+  start: (modelPath: string, port?: number, gpuLayers?: number, embedModelPath?: string, embedPort?: number, contextSize?: number) => Promise<EngineStatus>;
   stop: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -36,11 +36,12 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     gpuLayers?: number,
     embedModelPath?: string,
     embedPort?: number,
+    contextSize?: number,
   ) => {
     setLoading(true);
     setError(null);
     try {
-      const s = await invokeStart(modelPath, port, gpuLayers, embedModelPath, embedPort);
+      const s = await invokeStart(modelPath, port, gpuLayers, embedModelPath, embedPort, contextSize);
       setStatus(s);
       return s;
     } catch (e) {

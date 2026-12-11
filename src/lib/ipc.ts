@@ -53,6 +53,11 @@ export function searchModels(query: string): Promise<SearchHit[]> {
   return invoke("search_hf_models", { query });
 }
 
+// Ask Hugging Face for the real GGUF file name; search hits carry no file name.
+export function resolveModelFile(repo: string): Promise<string> {
+  return invoke("resolve_model_file", { repo });
+}
+
 export function downloadModel(
   repo: string,
   filename: string,
@@ -74,7 +79,8 @@ export function startEngine(
   port?: number,
   gpuLayers?: number,
   embedModelPath?: string,
-  embedPort?: number
+  embedPort?: number,
+  contextSize?: number
 ): Promise<EngineStatus> {
   return invoke("start_engine", {
     modelPath,
@@ -82,6 +88,7 @@ export function startEngine(
     gpuLayers,
     embedModelPath,
     embedPort,
+    contextSize,
   });
 }
 

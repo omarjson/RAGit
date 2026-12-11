@@ -14,6 +14,7 @@ export type Fitness = "Fits" | "Tight" | "TooBig";
 export interface ModelVariant {
   quant: string;
   sizeGb: number;
+  file: string;
   fitness: Fitness;
 }
 
@@ -31,7 +32,6 @@ export interface CatalogModel {
 export interface SearchHit {
   id: string;
   repo: string;
-  defaultFile: string;
   modalities: string[];
   context: number;
   embed: boolean;
