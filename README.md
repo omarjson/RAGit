@@ -189,6 +189,8 @@ polished agent for writing and code (LM Studio), a team knowledge product with m
 capture and web search (AnythingLLM), or a browser-accessible platform for a whole
 organisation (Open WebUI). Those are good tools; RAGit is deliberately narrower.
 
+Per-project notes, sources and an evaluation protocol: [`docs/COMPARISON.md`](./docs/COMPARISON.md).
+
 ## Use cases
 
 - **Contract and policy review.** Index a folder of agreements at L5, ask "which
