@@ -12,6 +12,9 @@ src-tauri/target/**
 # Tauri generated
 src-tauri/gen/
 
+# Staged native library (copied from the build tree before bundling)
+src-tauri/binaries/
+
 # Engine binaries (downloaded at runtime)
 *.zip
 llama-server*

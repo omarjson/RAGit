@@ -114,6 +114,16 @@ against their current releases.
     remove_collection}`): retrieval has run in zvec since Phase 4, so the cosine
     loop was dead weight with a misleading second code path.
 
+### Round 5 — the installed app
+
+31. **The `.deb` shipped without `libzvec_c_api`.** CI built the package and
+    listed it: `usr/bin/ragit` only, with `RUNPATH $ORIGIN:$ORIGIN/../lib` — so an
+    installed app would fail to start. `beforeBundleCommand` now stages the
+    library (`scripts/stage-zvec-lib.mjs`), and the bundle config ships it to
+    `/usr/lib` (deb, rpm), `Contents/lib` (macOS) and beside the executable
+    (Windows). The packaging job now extracts the deb and fails unless `ldd`
+    resolves `libzvec_c_api.so` through the installed layout.
+
 ## 3. How to verify
 
 ## 3. How to verify

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "macOS": {
+      "files": {
+        "binaries/libzvec_c_api.dylib": "lib/libzvec_c_api.dylib"
+      }
+    }
+  }
+}

@@ -7,7 +7,8 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeBuildCommand": "npm run build",
+    "beforeBundleCommand": "node scripts/stage-zvec-lib.mjs"
   },
   "app": {
     "windows": [
@@ -27,7 +28,15 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"]
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"],
+    "linux": {
+      "deb": {
+        "files": { "binaries/libzvec_c_api.so": "/usr/lib/libzvec_c_api.so" }
+      },
+      "rpm": {
+        "files": { "binaries/libzvec_c_api.so": "/usr/lib/libzvec_c_api.so" }
+      }
+    }
   },
   "plugins": {}
 }

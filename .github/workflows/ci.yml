@@ -139,10 +139,16 @@ jobs:
           dpkg-deb -c "$deb" | tee listing.txt
           echo "--- runtime search path of the built binary ---"
           objdump -p src-tauri/target/release/ragit | grep -E 'RPATH|RUNPATH' || true
-          if grep -q libzvec_c_api listing.txt; then
-            echo "OK: libzvec_c_api is bundled"
+          echo "--- does the installed layout resolve libzvec_c_api? ---"
+          mkdir -p extracted
+          dpkg-deb -x "$deb" extracted
+          # ldd resolves the binary's RUNPATH, i.e. what an installed app sees.
+          ldd extracted/usr/bin/ragit | tee ldd.txt
+          if grep -q 'libzvec_c_api\.so => /' ldd.txt; then
+            echo "OK: libzvec_c_api resolves from the package"
           else
-            echo "::warning::libzvec_c_api is not bundled: the installed app would not start"
+            echo "::error::libzvec_c_api is not bundled or not resolvable: the installed app would not start"
+            exit 1
           fi
 
   release-windows:

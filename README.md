@@ -90,13 +90,15 @@ See [`docs/MODERNIZATION.md`](./docs/MODERNIZATION.md) for what was checked agai
 upstream, the defects fixed, the test matrix, and the roadmap.
 
 CI runs three gates on every push: the frontend build, `cargo check`, and
-`cargo test --lib`. It also builds the Linux `.deb` and reports whether the zvec
-shared library is bundled. The Windows, macOS and Linux installers build on a `v*`
-tag, or from **Actions → CI → Run workflow** without tagging.
+`cargo test --lib`. It also builds the Linux `.deb` and fails if the installed
+layout cannot resolve the zvec shared library. The Windows, macOS and Linux
+installers build on a `v*` tag, or from **Actions → CI → Run workflow** without
+tagging.
 
-If you build a package yourself, ship `zvec_c_api.dll` beside the executable
-(Windows), or `libzvec_c_api.*` in a sibling `lib/` directory next to `bin/` (Linux
-and macOS), which is the layout the emitted rpath expects.
+Before bundling, `scripts/stage-zvec-lib.mjs` copies the zvec shared library into
+`src-tauri/binaries/`, and the bundle config ships it where the emitted rpath
+looks: `/usr/lib` on Linux, `Contents/lib` in the macOS app, and beside the
+executable on Windows.
 
 ## Security notes
 
