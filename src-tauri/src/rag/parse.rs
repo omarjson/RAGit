@@ -127,37 +127,15 @@ pub fn collect_files(root: &Path) -> Vec<std::path::PathBuf> {
     out
 }
 
-/// Depth levels for the Indexing Engine (1..=5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Level {
-    Raw = 1,
-    Structure = 2,
-    Summaries = 3,
-    Dense = 4,
-    Rerank = 5,
-}
-
-impl Level {
-    pub fn from_u8(v: u8) -> Level {
-        match v {
-            1 => Level::Raw,
-            2 => Level::Structure,
-            3 => Level::Summaries,
-            4 => Level::Dense,
-            _ => Level::Rerank,
-        }
-    }
-}
-
 /// Chunk text according to the requested depth level.
-/// - L1: plain raw sliding-window chunks.
-/// - L2: structure-aware — split on markdown/code headings, each chunk tagged
-///   with its nearest section title so retrieval keeps context.
-pub fn chunk_by_level(text: &str, level: Level) -> Vec<String> {
-    match level {
-        Level::Raw => chunk_text(text, 1000, 100),
-        Level::Structure => chunk_by_structure(text),
-        _ => chunk_by_structure(text),
+/// - level 1: plain raw sliding-window chunks.
+/// - level 2+: structure-aware — split on markdown/code headings, each chunk
+///   tagged with its nearest section title so retrieval keeps context.
+pub fn chunk_by_level(text: &str, level: u8) -> Vec<String> {
+    if level <= 1 {
+        chunk_text(text, 1000, 100)
+    } else {
+        chunk_by_structure(text)
     }
 }
 

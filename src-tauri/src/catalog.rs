@@ -134,8 +134,6 @@ pub fn load_catalog() -> Vec<CatalogModel> {
 struct HfModel {
     id: String,
     #[serde(default)]
-    pipeline_tag: Option<String>,
-    #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
     downloads: Option<u64>,

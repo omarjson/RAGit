@@ -9,7 +9,7 @@ use zvec_rust::Doc;
 use crate::chat;
 use crate::engine;
 use crate::rag::embed;
-use crate::rag::parse::{self, Level};
+use crate::rag::parse;
 use crate::rag::store;
 use crate::AppState;
 
@@ -203,9 +203,9 @@ fn prepare_file(
 
 fn chunk_and_summarize(text: &str, target: u8) -> (Vec<String>, u8) {
     let mut achieved = 1u8;
-    let mut chunks = parse::chunk_by_level(text, Level::Raw);
+    let mut chunks = parse::chunk_by_level(text, 1);
     if target >= 2 {
-        chunks = parse::chunk_by_level(text, Level::Structure);
+        chunks = parse::chunk_by_level(text, 2);
         achieved = 2;
     }
 
